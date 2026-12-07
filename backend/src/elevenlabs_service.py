@@ -268,35 +268,60 @@ async def synthesize_speech_stream(
         },
     }
 
-    key_state = elevenlabs_key_manager.reserve_key()
-    active_key = key_state.api_key
-    headers = {
-        "xi-api-key": active_key,
-        "Content-Type": "application/json",
-        "Accept": "audio/mpeg",
-    }
-
     collected_chunks: List[bytes] = []
+    errors: List[str] = []
+    attempts = max(1, elevenlabs_key_manager.total_keys())
 
-    async with httpx.AsyncClient(timeout=45.0) as client:
-        async with client.stream("POST", url, json=payload, headers=headers, params=params) as response:
-            if response.status_code not in (200, 201):
-                err_text = await response.aread()
-                elevenlabs_key_manager.mark_key_failure(
-                    active_key,
-                    status_code=response.status_code,
-                    reason=err_text.decode("utf-8", errors="ignore"),
-                )
-                raise ElevenLabsServiceError(
-                    f"ElevenLabs stream failed ({response.status_code}): {err_text.decode('utf-8', errors='ignore')}",
-                    status_code=response.status_code,
-                )
+    # Rotate keys until one opens the stream (same policy as synthesize_speech).
+    # Once audio has started flowing we cannot switch keys mid-stream.
+    for _ in range(attempts):
+        try:
+            active_key = elevenlabs_key_manager.reserve_key().api_key
+        except RuntimeError as reserve_err:
+            raise ElevenLabsServiceError(str(reserve_err), status_code=429) from reserve_err
 
-            elevenlabs_key_manager.mark_key_success(active_key)
-            async for chunk in response.aiter_bytes():
-                if chunk:
-                    collected_chunks.append(chunk)
-                    yield chunk
+        headers = {
+            "xi-api-key": active_key,
+            "Content-Type": "application/json",
+            "Accept": "audio/mpeg",
+        }
+
+        try:
+            async with httpx.AsyncClient(timeout=45.0) as client:
+                async with client.stream("POST", url, json=payload, headers=headers, params=params) as response:
+                    if response.status_code not in (200, 201):
+                        err_text = (await response.aread()).decode("utf-8", errors="ignore")
+                        retry_after = None
+                        try:
+                            retry_after = int(response.headers.get("Retry-After", 0)) or None
+                        except Exception:
+                            pass
+                        elevenlabs_key_manager.mark_key_failure(
+                            active_key,
+                            status_code=response.status_code,
+                            reason=err_text,
+                            retry_after_seconds=retry_after,
+                        )
+                        errors.append(f"Key ...{active_key[-6:]} [{response.status_code}]: {err_text}")
+                        continue
+
+                    elevenlabs_key_manager.mark_key_success(active_key)
+                    async for chunk in response.aiter_bytes():
+                        if chunk:
+                            collected_chunks.append(chunk)
+                            yield chunk
+                    break
+        except httpx.RequestError as exc:
+            if collected_chunks:
+                raise  # audio already sent; a retry would duplicate it
+            elevenlabs_key_manager.mark_key_failure(active_key, status_code=502, reason=str(exc))
+            errors.append(f"Key ...{active_key[-6:]} Network Error: {exc}")
+            continue
+    else:
+        raise ElevenLabsServiceError(
+            f"All ElevenLabs API keys failed for streaming. Errors: {' | '.join(errors)}",
+            status_code=502,
+        )
 
     # Save complete audio stream to disk cache
     if collected_chunks:
