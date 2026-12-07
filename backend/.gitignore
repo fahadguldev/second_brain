@@ -13,3 +13,6 @@ wheels/
 
 # Audio Cache (ElevenLabs TTS)
 audio_cache/
+
+# Server logs
+*.log
