@@ -1,4 +1,4 @@
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 from qdrant_client import QdrantClient
 from qdrant_client.models import (
     Distance,
