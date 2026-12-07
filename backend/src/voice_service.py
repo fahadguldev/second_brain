@@ -1,9 +1,8 @@
 import logging
-from typing import Any, AsyncGenerator, Dict, List, Optional
+from typing import Any, AsyncGenerator, Dict, Optional
 from src.config import settings
 from src.voice_text import clean_text_for_speech
 import src.elevenlabs_service as elevenlabs_svc
-from src.elevenlabs_keys import elevenlabs_key_manager
 
 logger = logging.getLogger("second_brain.voice")
 
