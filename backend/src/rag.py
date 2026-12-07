@@ -5,7 +5,7 @@ from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from typing import List, Dict, Any, Optional
 from src.classifier import classify_topics
-from src.database import ensure_collection, insert_points, search_points
+from src.database import search_points
 from src.embeddings import embedding_generator
 from src.sparse_embeddings import sparse_embedding_generator
 from src.llm import llm
