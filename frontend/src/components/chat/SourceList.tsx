@@ -9,9 +9,10 @@ function sourceMetadata(item: SourceItem) {
 
 function sourceLabel(item: SourceItem): string {
   const type = sourceMetadata(item)?.source?.type
-  if (!type) return 'archive record'
+  if (!type) return 'Note'
   const short = type.replace(/_/g, ' ')
-  return short.length > 28 ? short.slice(0, 28) + '…' : short
+  const label = short.charAt(0).toUpperCase() + short.slice(1)
+  return label.length > 32 ? label.slice(0, 32) + '…' : label
 }
 
 function scorePct(score?: number): string {
@@ -27,46 +28,47 @@ export function SourceList({
   const [open, setOpen] = useState(false)
   if (!sources || sources.length === 0) return null
 
+  const count = sources.length
+
   return (
-    <div className="mt-2.5">
+    <div>
       <button
         type="button"
         onClick={() => setOpen(o => !o)}
-        className="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted transition-colors hover:text-ink"
+        aria-expanded={open}
+        className="inline-flex items-center gap-1.5 text-[13px] font-medium text-faint transition-colors hover:text-ink"
       >
-        <FileText size={12} />
-        <span>{sources.length} sources cited</span>
+        <FileText size={14} />
+        Based on {count} {count === 1 ? 'source' : 'sources'} from Fahad’s notes
         <CaretDown
-          size={11}
-          className={`transition-transform duration-200 ${
-            open ? 'rotate-180' : ''
-          }`}
+          size={12}
+          className={`transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
         />
       </button>
 
-      <AnimatePresence>
+      <AnimatePresence initial={false}>
         {open && (
-          <motion.div
+          <motion.ol
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
             transition={{ duration: 0.2 }}
-            className="mt-2 flex flex-wrap gap-1.5 overflow-hidden"
+            className="mt-2 overflow-hidden border-l border-line pl-4"
           >
             {sources.map((s, i) => (
-              <span
+              <li
                 key={i}
-                className="inline-flex items-center gap-1.5 rounded-md border border-white/8 bg-raised/60 px-2 py-1 text-[11px] text-muted"
+                className="flex items-baseline justify-between gap-4 border-b border-line/70 py-1.5 text-[13px] text-muted last:border-b-0"
               >
-                <span>{sourceLabel(s)}</span>
-                {s.score && (
-                  <span className="font-mono text-[9px] text-accent">
-                    {scorePct(s.score)}
+                <span className="truncate">{sourceLabel(s)}</span>
+                {typeof s.score === 'number' && (
+                  <span className="shrink-0 tabular-nums text-faint" title="How closely this source matches your question">
+                    {scorePct(s.score)} match
                   </span>
                 )}
-              </span>
+              </li>
             ))}
-          </motion.div>
+          </motion.ol>
         )}
       </AnimatePresence>
     </div>
