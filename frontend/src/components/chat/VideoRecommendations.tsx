@@ -30,14 +30,14 @@ export function VideoRecommendations({ sources }: { sources: SourceItem[] }) {
 
     const initialVideos: VideoPreview[] = videoUrls.slice(0, 2).map(url => ({
       url,
-      title: 'Watch related discussion video',
+      title: 'Related video',
     }))
     setVideos(initialVideos)
 
     Promise.all(
       videoUrls.slice(0, 2).map(async url => {
         if (!url.includes('tiktok.com/')) {
-          return { url, title: 'Watch related video' } satisfies VideoPreview
+          return { url, title: 'Related video' } satisfies VideoPreview
         }
         try {
           const response = await fetch(
@@ -65,22 +65,28 @@ export function VideoRecommendations({ sources }: { sources: SourceItem[] }) {
   if (videos.length === 0) return null
 
   return (
-    <div className="mt-2.5 flex flex-wrap gap-2">
-      {videos.map(video => (
-        <a
-          key={video.url}
-          href={video.url}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-1.5 rounded-md border border-white/8 bg-raised/50 px-2.5 py-1 text-xs text-muted transition-colors hover:border-accent/40 hover:text-accent"
-        >
-          <Play size={10} weight="fill" className="text-accent" />
-          <span className="line-clamp-1 max-w-[260px] text-[11px]">
-            {video.title}
-          </span>
-          <ArrowSquareOut size={11} className="opacity-60" />
-        </a>
-      ))}
+    <div>
+      <p className="mb-1.5 text-[13px] font-medium text-faint">
+        Watch Fahad talk about this
+      </p>
+      <ul className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap">
+        {videos.map(video => (
+          <li key={video.url} className="min-w-0">
+            <a
+              href={video.url}
+              target="_blank"
+              rel="noreferrer"
+              className="group inline-flex max-w-full items-center gap-2.5 rounded-lg border border-line bg-surface py-1.5 pl-1.5 pr-3 text-[13.5px] text-ink transition-colors hover:border-accent hover:text-accent"
+            >
+              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-accent text-accent-ink">
+                <Play size={12} weight="fill" />
+              </span>
+              <span className="truncate sm:max-w-[280px]">{video.title}</span>
+              <ArrowSquareOut size={13} className="shrink-0 text-faint group-hover:text-accent" />
+            </a>
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }
