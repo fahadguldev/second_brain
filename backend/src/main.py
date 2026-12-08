@@ -41,9 +41,16 @@ async def global_exception_handler(request: Request, exc: Exception):
             headers["Access-Control-Allow-Headers"] = "*"
     return JSONResponse(
         status_code=500,
-        content={"detail": f"Internal Server Error: {str(exc)}"},
+        content={"detail": "Internal Server Error"},
         headers=headers,
     )
+
+if settings.SESSION_SECRET in ("", "change-me-in-production"):
+    logger.warning(
+        "SESSION_SECRET is not set: visitor tokens can be forged. "
+        "Set a long random SESSION_SECRET in the environment."
+    )
+
 
 @app.on_event("startup")
 def initialize_database():

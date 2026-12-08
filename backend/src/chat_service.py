@@ -12,18 +12,19 @@ COOKIE_NAME = "second_brain_visitor"
 serializer = URLSafeSerializer(settings.SESSION_SECRET, salt="anonymous-visitor")
 
 
-def _read_visitor_id(cookie: str | None, header: str | None = None) -> str | None:
-    if header:
-        try:
-            return str(UUID(header.strip()))
-        except (ValueError, TypeError):
-            pass
-    if not cookie:
+def _load_signed_id(token: str | None) -> str | None:
+    if not token:
         return None
     try:
-        return str(UUID(serializer.loads(cookie)))
+        return str(UUID(serializer.loads(token.strip())))
     except (BadSignature, ValueError, TypeError):
         return None
+
+
+def _read_visitor_id(cookie: str | None, header: str | None = None) -> str | None:
+    # Both the header and the cookie carry a *signed* token, so a client cannot
+    # claim another visitor's id by sending a raw UUID.
+    return _load_signed_id(header) or _load_signed_id(cookie)
 
 
 _known_users: set[str] = set()
@@ -38,10 +39,11 @@ def get_current_user(
     existing_id = _read_visitor_id(visitor_cookie, visitor_header)
     user_id = existing_id or str(uuid4())
     
-    response.headers["X-Visitor-Id"] = user_id
+    signed_id = serializer.dumps(user_id)
+    response.headers["X-Visitor-Id"] = signed_id
     if existing_id != user_id:
         response.set_cookie(
-            COOKIE_NAME, serializer.dumps(user_id), max_age=60 * 60 * 24 * 365,
+            COOKIE_NAME, signed_id, max_age=60 * 60 * 24 * 365,
             httponly=True, secure=settings.COOKIE_SECURE,
             samesite=settings.COOKIE_SAMESITE, domain=settings.COOKIE_DOMAIN, path="/",
         )
@@ -69,12 +71,7 @@ def owned_conversation(db: Session, conversation_id: str, user_id: str) -> Conve
         Conversation.id == conversation_id, Conversation.user_id == user_id
     ))
     if conversation is None:
-        # Check if conversation exists (e.g. created before visitor cookie/header was synchronized)
-        conv_by_id = db.get(Conversation, conversation_id)
-        if conv_by_id is not None:
-            conv_by_id.user_id = user_id
-            db.commit()
-            return conv_by_id
+        # Never hand another visitor's conversation over to the caller.
         raise HTTPException(status_code=404, detail="Conversation not found")
     return conversation
 

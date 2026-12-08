@@ -1,15 +1,20 @@
 import json
+import logging
+import threading
+import time
+from collections import defaultdict, deque
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Deque, Dict, List, Optional
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from src.chat_database import Conversation, Message, SessionLocal, User, get_db, utcnow
+from src.admin_auth import AdminUser, require_admin
+from src.chat_database import Conversation, Message, User, get_db, utcnow
 from src.chat_service import get_current_user, owned_conversation, serialize_message
 from src.config import settings
 from src.database import ensure_collection
@@ -29,6 +34,38 @@ from src.voice_service import (
 import src.elevenlabs_service as elevenlabs_svc
 
 router = APIRouter(prefix="/api", tags=["second-brain"])
+logger = logging.getLogger("second_brain.routes")
+
+# Public TTS limits: keep anyone from draining the ElevenLabs credits.
+TTS_MAX_CHARS = 5_000
+TTS_RATE_LIMIT = 60          # requests ...
+TTS_RATE_WINDOW = 60.0       # ... per this many seconds, per client IP
+_tts_hits: Dict[str, Deque[float]] = defaultdict(deque)
+_tts_hits_lock = threading.Lock()
+
+
+def _client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def tts_rate_limit(request: Request) -> None:
+    """Best-effort per-IP limit. In-memory, so on serverless it is per instance;
+    use a shared store (e.g. Redis/Upstash) for a hard global limit."""
+    ip = _client_ip(request)
+    now = time.monotonic()
+    with _tts_hits_lock:
+        hits = _tts_hits[ip]
+        while hits and now - hits[0] > TTS_RATE_WINDOW:
+            hits.popleft()
+        if len(hits) >= TTS_RATE_LIMIT:
+            raise HTTPException(status_code=429, detail="Too many speech requests, slow down")
+        hits.append(now)
+        if len(_tts_hits) > 10_000:  # drop idle clients so memory stays bounded
+            for key in [k for k, v in _tts_hits.items() if not v]:
+                del _tts_hits[key]
 
 
 class AskRequest(BaseModel):
@@ -150,7 +187,8 @@ def ask_question(
             conversation_history=previous_messages,
         )
     except GenerationError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        logger.exception("Answer generation failed")
+        raise HTTPException(status_code=502, detail="Could not generate an answer right now") from exc
     assistant_message = Message(
         id=str(uuid4()), conversation_id=conversation.id, role="assistant",
         content=result["answer"], model=result["model"], embedding_model=result["embedding_model"],
@@ -174,9 +212,13 @@ def ask_question_stream(
     response: Response,
     user: User = Depends(get_current_user),
 ) -> StreamingResponse:
-    # 1. Zero DB blocking: resolve history and IDs in memory in < 1ms
+    # 1. Resolve history from the in-memory cache (DB only on a cache miss)
     conversation_id = req.conversation_id or str(uuid4())
-    previous_messages = message_queue.get_conversation_history(req.conversation_id, limit=10)
+    previous_messages = message_queue.get_conversation_history(
+        req.conversation_id, user_id=user.id, limit=10,
+    )
+    if previous_messages is None:
+        raise HTTPException(status_code=404, detail="Conversation not found")
     user_message_id = str(uuid4())
     assistant_message_id = str(uuid4())
 
@@ -232,10 +274,20 @@ def ask_question_stream(
                 "assistant_message_id": assistant_message_id,
             }) + "\n"
         except Exception:
+            logger.exception("Streaming answer failed")
             yield json.dumps({
                 "type": "error",
                 "message": "Response generation was interrupted.",
             }) + "\n"
+            return
+
+        # The client already has the full answer and the "done" event; saving here,
+        # before the response closes, keeps the serverless function alive until the
+        # write finishes, so messages are not lost when the instance is frozen.
+        try:
+            message_queue.flush_now()
+        except Exception:
+            logger.exception("Could not persist streamed messages")
 
     stream_response = StreamingResponse(
         events(), media_type="application/x-ndjson",
@@ -251,7 +303,7 @@ def ask_question_stream(
 
 
 class TTSRequest(BaseModel):
-    text: str = Field(..., min_length=1, max_length=50_000)
+    text: str = Field(..., min_length=1, max_length=TTS_MAX_CHARS)
     voice_id: Optional[str] = Field(default=None, max_length=128)
     speed: Optional[float] = Field(default=None, ge=0.5, le=2.0)
     provider: Optional[str] = Field(default=None, max_length=32)
@@ -290,16 +342,17 @@ def tts_status() -> VoiceStatusResponse:
 
 
 @router.get("/voice/voices")
-async def get_voices_list():
-    """Fetch available voices for voice calls and listening."""
+async def get_voices_list(_admin: AdminUser = Depends(require_admin)):
+    """Fetch available voices on the ElevenLabs account (admin only)."""
     try:
         voices = await elevenlabs_svc.list_voices()
         return {"provider": "elevenlabs", "voices": voices}
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Failed to fetch voices: {str(exc)}") from exc
+        logger.exception("Failed to fetch voices")
+        raise HTTPException(status_code=500, detail="Failed to fetch voices") from exc
 
 
-@router.post("/tts")
+@router.post("/tts", dependencies=[Depends(tts_rate_limit)])
 async def generate_speech(req: TTSRequest):
     try:
         audio_bytes = await synthesize_speech(
@@ -320,37 +373,63 @@ async def generate_speech(req: TTSRequest):
             },
         )
     except VoiceConfigurationError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        logger.error("TTS not configured: %s", exc)
+        raise HTTPException(status_code=503, detail="Voice is not available right now") from exc
     except VoiceServiceError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+        logger.error("TTS failed: %s", exc)
+        raise HTTPException(status_code=exc.status_code, detail="Speech generation failed") from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"TTS failed: {str(exc)}") from exc
+        logger.exception("TTS failed")
+        raise HTTPException(status_code=500, detail="Speech generation failed") from exc
 
 
-@router.post("/tts/stream")
+@router.post("/tts/stream", dependencies=[Depends(tts_rate_limit)])
 async def stream_speech(req: TTSRequest):
+    audio_stream = synthesize_speech_stream(
+        req.text,
+        voice_id=req.voice_id,
+        speed=req.speed,
+        provider=req.provider,
+        model_id=req.model_id,
+    )
+    # Pull the first chunk before answering: errors from a generator only surface
+    # once it runs, which would otherwise be after a 200 status was already sent.
     try:
-        media_type = get_audio_media_type(req.provider)
-        return StreamingResponse(
-            synthesize_speech_stream(
-                req.text,
-                voice_id=req.voice_id,
-                speed=req.speed,
-                provider=req.provider,
-                model_id=req.model_id,
-            ),
-            media_type=media_type,
-            headers={
-                "Cache-Control": "no-cache",
-                "X-Accel-Buffering": "no",
-            },
-        )
+        first_chunk = await audio_stream.__anext__()
+    except StopAsyncIteration:
+        first_chunk = b""
     except VoiceConfigurationError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        logger.error("TTS not configured: %s", exc)
+        raise HTTPException(status_code=503, detail="Voice is not available right now") from exc
+    except VoiceServiceError as exc:
+        logger.error("TTS stream failed: %s", exc)
+        raise HTTPException(status_code=exc.status_code, detail="Speech generation failed") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"TTS stream failed: {str(exc)}") from exc
+        logger.exception("TTS stream failed")
+        raise HTTPException(status_code=500, detail="Speech generation failed") from exc
+
+    async def body():
+        if first_chunk:
+            yield first_chunk
+        try:
+            async for chunk in audio_stream:
+                yield chunk
+        except Exception:
+            # Headers are already sent; all we can do is end the stream and log it.
+            logger.exception("TTS stream interrupted")
+
+    return StreamingResponse(
+        body(),
+        media_type=get_audio_media_type(req.provider),
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 @router.post("/voice/clone", response_model=VoiceCloneResponse)
@@ -360,9 +439,10 @@ async def clone_voice_endpoint(
     gender: str = Form(default="Male"),
     language: str = Form(default="en"),
     provider: Optional[str] = Form(default=None),
+    _admin: AdminUser = Depends(require_admin),
 ):
     """
-    Clone a voice from an audio sample via ElevenLabs.
+    Clone a voice from an audio sample via ElevenLabs (admin only).
     """
     audio_bytes = await audio.read()
     if not audio_bytes:
@@ -378,8 +458,11 @@ async def clone_voice_endpoint(
         )
         return VoiceCloneResponse(**result)
     except VoiceConfigurationError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        logger.error("Voice clone not configured: %s", exc)
+        raise HTTPException(status_code=503, detail="Voice is not available right now") from exc
     except VoiceServiceError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+        logger.error("Voice cloning failed: %s", exc)
+        raise HTTPException(status_code=exc.status_code, detail="Voice cloning failed") from exc
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Voice cloning failed: {str(exc)}") from exc
+        logger.exception("Voice cloning failed")
+        raise HTTPException(status_code=500, detail="Voice cloning failed") from exc

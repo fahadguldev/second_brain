@@ -16,6 +16,26 @@ interface UseVoiceCallProps {
   isThinking: boolean
 }
 
+// Minimum words of genuine (non-echo) speech needed to interrupt the bot
+const BARGE_IN_MIN_WORDS = 2
+// A heard phrase is treated as echo if this share of its words was just spoken by the bot
+const ECHO_OVERLAP_RATIO = 0.6
+
+function toWords(text: string): string[] {
+  return text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s']/gu, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+}
+
+function isLikelyEcho(text: string, spokenWords: Set<string>): boolean {
+  const words = toWords(text)
+  if (words.length === 0 || spokenWords.size === 0) return false
+  const overlap = words.filter(w => spokenWords.has(w)).length
+  return overlap / words.length >= ECHO_OVERLAP_RATIO
+}
+
 export function useVoiceCall({ onSendMessage, isThinking: _isThinking }: UseVoiceCallProps) {
   const [isCallActive, setIsCallActive] = useState(false)
   const [callState, setCallState] = useState<CallState>('connecting')
@@ -37,6 +57,18 @@ export function useVoiceCall({ onSendMessage, isThinking: _isThinking }: UseVoic
   const isMutedRef = useRef(false)
   const callStateRef = useRef<CallState>('connecting')
 
+  // Echo guard: the browser's SpeechRecognition opens its own mic capture, so the
+  // echoCancellation on our getUserMedia stream does not apply to it. The bot's own
+  // voice from the speakers gets transcribed; we drop any result that matches what
+  // the bot is currently saying, and only consume results from the current turn.
+  const spokenWordsRef = useRef<Set<string>>(new Set())
+  const resultCountRef = useRef(0)
+  const resultOffsetRef = useRef(0)
+
+  const resetRecognitionBuffer = useCallback(() => {
+    resultOffsetRef.current = resultCountRef.current
+  }, [])
+
   // Synchronous state updater to avoid stale state in race conditions
   const updateCallState = useCallback((newState: CallState) => {
     callStateRef.current = newState
@@ -48,6 +80,7 @@ export function useVoiceCall({ onSendMessage, isThinking: _isThinking }: UseVoic
     audioQueueRef.current = new AudioQueuePlayer({
       provider,
       onSentenceStart: (sentence: string) => {
+        for (const w of toWords(sentence)) spokenWordsRef.current.add(w)
         if (isCallActiveRef.current) {
           updateCallState('speaking')
           setLastAIResponse(sentence)
@@ -55,6 +88,8 @@ export function useVoiceCall({ onSendMessage, isThinking: _isThinking }: UseVoic
       },
       onAllCompleted: () => {
         if (isCallActiveRef.current && callStateRef.current === 'speaking') {
+          // Discard anything heard while the bot was talking (its own echo)
+          resetRecognitionBuffer()
           updateCallState('listening')
           setCurrentTranscript('')
         }
@@ -133,6 +168,8 @@ export function useVoiceCall({ onSendMessage, isThinking: _isThinking }: UseVoic
 
       updateCallState('processing')
       setError(null)
+      resetRecognitionBuffer()
+      spokenWordsRef.current = new Set()
 
       const audioQueue = audioQueueRef.current!
       audioQueue.resetStream()
@@ -172,7 +209,7 @@ export function useVoiceCall({ onSendMessage, isThinking: _isThinking }: UseVoic
         updateCallState('listening')
       }
     },
-    [onSendMessage, updateCallState],
+    [onSendMessage, resetRecognitionBuffer, updateCallState],
   )
 
   // Direct In-Call Text Input: skips STT completely with the same sub-second sentence pipelining!
@@ -194,6 +231,8 @@ export function useVoiceCall({ onSendMessage, isThinking: _isThinking }: UseVoic
       setCurrentTranscript(trimmed)
       updateCallState('processing')
       setError(null)
+      resetRecognitionBuffer()
+      spokenWordsRef.current = new Set()
 
       const audioQueue = audioQueueRef.current!
       audioQueue.resetStream()
@@ -230,7 +269,7 @@ export function useVoiceCall({ onSendMessage, isThinking: _isThinking }: UseVoic
         updateCallState('listening')
       }
     },
-    [onSendMessage, stopActiveAudio, updateCallState],
+    [onSendMessage, resetRecognitionBuffer, stopActiveAudio, updateCallState],
   )
 
   // Voice recognition loop (remains continuously hot to enable natural voice barge-in)
@@ -259,10 +298,13 @@ export function useVoiceCall({ onSendMessage, isThinking: _isThinking }: UseVoic
       recognition.lang = 'en-US'
 
       recognition.onstart = () => {
-        // Recognition started
+        // A fresh recognition session starts with an empty results list
+        resultCountRef.current = 0
+        resultOffsetRef.current = 0
       }
 
       recognition.onresult = (event: any) => {
+        resultCountRef.current = event.results.length
         if (isMutedRef.current || !isCallActiveRef.current) return
 
         // While Fahad is thinking ('processing'), IGNORE incoming audio to prevent double-submitting
@@ -273,20 +315,24 @@ export function useVoiceCall({ onSendMessage, isThinking: _isThinking }: UseVoic
         let interimText = ''
         let finalText = ''
 
-        for (let i = 0; i < event.results.length; i++) {
+        // Only this turn's results, minus anything that matches the bot's own speech
+        for (let i = resultOffsetRef.current; i < event.results.length; i++) {
           const res = event.results[i]
+          const piece = res[0].transcript
+          if (isLikelyEcho(piece, spokenWordsRef.current)) continue
           if (res.isFinal) {
-            finalText += res[0].transcript + ' '
+            finalText += piece + ' '
           } else {
-            interimText += res[0].transcript
+            interimText += piece
           }
         }
 
         const combined = (finalText + interimText).trim()
 
         if (combined) {
-          // NATURAL BARGE-IN: If AI is speaking and user speaks, cut off audio immediately!
+          // NATURAL BARGE-IN: only when the user clearly says something that isn't echo
           if (callStateRef.current === 'speaking') {
+            if (toWords(combined).length < BARGE_IN_MIN_WORDS) return
             stopActiveAudio()
             updateCallState('listening')
             setLastAIResponse('')

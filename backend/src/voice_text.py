@@ -1,5 +1,4 @@
 import re
-from typing import Optional
 
 
 def clean_text_for_speech(text: str) -> str:
