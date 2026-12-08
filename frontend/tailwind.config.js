@@ -17,6 +17,8 @@ module.exports = {
         accent: 'rgb(var(--c-accent) / <alpha-value>)',
         'accent-ink': 'rgb(var(--c-accent-ink) / <alpha-value>)',
         'accent-soft': 'rgb(var(--c-accent-soft) / <alpha-value>)',
+        // Notebook margin rule: the red line down the left of every page.
+        margin: 'rgb(var(--c-margin) / <alpha-value>)',
 
         // Semantic status. Replaces every hardcoded emerald/rose/amber.
         ok: 'rgb(var(--c-ok) / <alpha-value>)',
@@ -33,13 +35,14 @@ module.exports = {
         'console-line': 'rgb(var(--c-console-line) / <alpha-value>)',
       },
       fontFamily: {
-        sans: ['Geist', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-        display: ['Geist', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        sans: ['"Bricolage Grotesque Variable"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        display: ['"Bricolage Grotesque Variable"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        serif: ['"Literata Variable"', 'Georgia', 'ui-serif', 'serif'],
         mono: ['"Geist Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },
       boxShadow: {
-        soft: '0 1px 2px rgb(9 9 11 / 0.04), 0 10px 30px rgb(9 9 11 / 0.06)',
-        lift: '0 2px 6px rgb(9 9 11 / 0.08), 0 24px 60px rgb(9 9 11 / 0.16)',
+        soft: '0 1px 0 rgb(var(--c-line-strong) / 0.6), 0 8px 24px -12px rgb(var(--c-shadow) / 0.18)',
+        lift: '0 1px 0 rgb(var(--c-line-strong) / 0.5), 0 22px 48px -20px rgb(var(--c-shadow) / 0.35)',
       },
     },
   },
