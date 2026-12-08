@@ -47,16 +47,15 @@ export function Composer({ onSend, disabled }: ComposerProps) {
   const hasText = Boolean(value.trim())
 
   return (
-    <div className="relative border-t border-line/40 bg-bg/60 px-4 pb-4 pt-3 backdrop-blur-xl sm:px-6">
-      <div className="mx-auto max-w-2xl">
-        {/* Floating Obsidian Dock */}
+    <div className="relative bg-gradient-to-t from-bg via-bg to-bg/0 px-3 pb-3 pt-4 sm:px-6 sm:pb-5">
+      <div className="mx-auto max-w-[46rem] sm:pl-20">
         <div
-          className={`flex items-end gap-2 rounded-2xl border bg-surface/90 p-2 shadow-lift backdrop-blur-2xl transition-all ${
+          className={`flex items-end gap-1.5 rounded-2xl border bg-surface p-2 shadow-lift transition-colors ${
             isListening
-              ? 'border-danger ring-2 ring-danger/20'
+              ? 'border-margin ring-4 ring-margin/15'
               : disabled
-              ? 'border-white/5 opacity-60'
-              : 'border-white/10 hover:border-white/20 focus-within:border-accent/40 focus-within:ring-1 focus-within:ring-accent/20'
+              ? 'border-line'
+              : 'border-line-strong focus-within:border-accent focus-within:ring-4 focus-within:ring-accent/15'
           }`}
         >
           <textarea
@@ -70,65 +69,54 @@ export function Composer({ onSend, disabled }: ComposerProps) {
               }
             }}
             rows={1}
-            placeholder={
-              isListening ? 'Listening… speak now' : 'Ask Fahad anything…'
-            }
-            aria-label="Ask a question"
+            placeholder={isListening ? 'Listening, speak now…' : 'Ask Fahad a question'}
+            aria-label="Your question"
             disabled={disabled}
-            className="max-h-40 min-h-[40px] flex-1 resize-none bg-transparent px-3 py-2 text-sm leading-relaxed text-ink outline-none placeholder:text-muted/60"
+            className="max-h-44 min-h-[44px] flex-1 resize-none bg-transparent px-3 py-[11px] text-[16px] leading-[1.4] text-ink outline-none placeholder:text-faint disabled:opacity-60"
           />
 
-          {/* Voice Microphone Input */}
           {isSupported && (
             <motion.button
               type="button"
               onClick={toggleListening}
               disabled={disabled}
-              whileTap={{ scale: 0.92 }}
-              aria-label={
-                isListening ? 'Stop voice recording' : 'Start voice recording'
-              }
-              className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl transition-all ${
+              whileTap={{ scale: 0.94 }}
+              aria-label={isListening ? 'Stop dictating' : 'Dictate your question'}
+              aria-pressed={isListening}
+              className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                 isListening
-                  ? 'bg-danger text-white'
-                  : 'bg-raised/70 text-muted hover:bg-raised hover:text-ink'
-              } disabled:cursor-not-allowed disabled:opacity-40`}
+                  ? 'bg-margin text-white'
+                  : 'text-muted hover:bg-raised hover:text-ink'
+              }`}
             >
               {isListening ? (
-                <AudioWaveform
-                  isPlaying={true}
-                  barCount={3}
-                  size="sm"
-                  color="bg-white"
-                />
+                <AudioWaveform isPlaying barCount={3} size="sm" color="bg-white" />
               ) : (
-                <Microphone size={16} weight="bold" />
+                <Microphone size={19} />
               )}
             </motion.button>
           )}
 
-          {/* Send Button */}
           <motion.button
             type="button"
             onClick={submit}
             disabled={disabled || !hasText}
-            whileTap={{ scale: 0.92 }}
-            aria-label="Send message"
-            className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl transition-all ${
+            whileTap={{ scale: 0.94 }}
+            aria-label="Send question"
+            className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl transition-colors ${
               hasText && !disabled
-                ? 'bg-accent text-accent-ink shadow-xs hover:bg-accent/90'
-                : 'bg-raised/50 text-muted/40 cursor-not-allowed'
+                ? 'bg-accent text-accent-ink hover:brightness-110'
+                : 'cursor-not-allowed bg-raised text-faint'
             }`}
           >
-            <ArrowUp size={16} weight="bold" />
+            <ArrowUp size={19} weight="bold" />
           </motion.button>
         </div>
 
-        {/* Minimalist Footnote */}
-        <p className="mt-2 text-center font-mono text-[10px] text-muted/60">
+        <p className="mt-2 hidden text-center text-[12px] text-faint sm:block">
           {isListening
-            ? 'voice recording active'
-            : 'Enter to send · Shift+Enter for new line'}
+            ? 'Listening. Press the mic again when you’re done.'
+            : 'Enter to send. Shift + Enter for a new line.'}
         </p>
       </div>
     </div>
