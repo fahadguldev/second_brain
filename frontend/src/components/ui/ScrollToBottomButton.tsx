@@ -16,23 +16,16 @@ export function ScrollToBottomButton({
         <motion.button
           type="button"
           onClick={onClick}
-          initial={{ opacity: 0, y: 12, scale: 0.9 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 12, scale: 0.9 }}
-          whileHover={{ scale: 1.05 }}
-          whileTap={{ scale: 0.95 }}
+          initial={{ opacity: 0, y: 12, x: '-50%' }}
+          animate={{ opacity: 1, y: 0, x: '-50%' }}
+          exit={{ opacity: 0, y: 12, x: '-50%' }}
           transition={{ type: 'spring', stiffness: 400, damping: 25 }}
           aria-label="Scroll to newest messages"
           title="Scroll to bottom"
-          className="fixed bottom-24 right-6 z-30 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-raised/90 px-3 py-1.5 text-xs font-medium text-ink shadow-lift backdrop-blur-xl transition-all hover:border-white/20 sm:right-10"
+          className="absolute bottom-[7.5rem] left-1/2 z-30 inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3.5 py-1.5 text-[13px] font-medium text-ink shadow-lift transition-colors hover:border-accent hover:text-accent"
         >
-          <motion.span
-            animate={{ y: [0, 2, 0] }}
-            transition={{ repeat: Infinity, duration: 1.5, ease: 'easeInOut' }}
-          >
-            <ArrowDown size={14} weight="bold" />
-          </motion.span>
-          <span>Latest</span>
+          <ArrowDown size={14} weight="bold" />
+          <span>Latest answer</span>
         </motion.button>
       )}
     </AnimatePresence>
