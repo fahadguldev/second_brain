@@ -1,6 +1,6 @@
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useMemo, useState } from 'react'
 import { lazy } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useChat } from './hooks/useChat'
 import { useTheme } from './hooks/useTheme'
 import { useVoicePlayer } from './hooks/useVoicePlayer'
@@ -49,7 +49,25 @@ function ChatApp() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [showScrollBottom, setShowScrollBottom] = useState(false)
 
+  useEffect(() => {
+    if (!sidebarOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSidebarOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [sidebarOpen])
+
+  const reduceMotion = useReducedMotion()
   const turns = messages.filter(m => m.role === 'user').length
+
+  // Number each question in order, for the margin of the page.
+  const questionNumbers = useMemo(() => {
+    const map = new Map<string, number>()
+    let n = 0
+    for (const m of messages) if (m.role === 'user') map.set(m.id, ++n)
+    return map
+  }, [messages])
 
   const focusComposer = () => {
     document.querySelector('textarea')?.focus()
@@ -120,7 +138,7 @@ function ChatApp() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.2 }}
-              className="absolute inset-0 bg-black/60 backdrop-blur-xs"
+              className="absolute inset-0 bg-ink/40"
               onClick={closeSidebar}
               aria-hidden
             />
@@ -129,7 +147,7 @@ function ChatApp() {
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
               transition={{ type: 'spring', stiffness: 350, damping: 30 }}
-              className="absolute inset-y-0 left-0 w-[310px] max-w-[85vw] overflow-y-auto bg-bg shadow-lift"
+              className="absolute inset-y-0 left-0 w-[300px] max-w-[85vw] overflow-y-auto bg-bg shadow-lift"
             >
               {sidebar}
             </motion.div>
@@ -138,7 +156,7 @@ function ChatApp() {
       </AnimatePresence>
 
       {/* Desktop Layout Grid */}
-      <div className="mx-auto grid h-full w-full max-w-[1440px] grid-cols-1 overflow-hidden lg:grid-cols-[250px_minmax(0,1fr)]">
+      <div className="grid h-full w-full grid-cols-1 overflow-hidden lg:grid-cols-[272px_minmax(0,1fr)]">
         <div className="hidden lg:flex lg:flex-col lg:overflow-y-auto">
           {sidebar}
         </div>
@@ -156,43 +174,51 @@ function ChatApp() {
           <div
             ref={scrollRef}
             onScroll={handleScroll}
-            className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8"
+            className="min-h-0 flex-1 overflow-y-auto px-3 sm:px-6"
           >
-            {isLoading ? (
-              <div className="grid h-full place-items-center font-mono text-xs text-muted">
-                Loading history…
-              </div>
-            ) : messages.length === 0 ? (
-              <EmptyState onPick={handlePick} />
-            ) : (
-              <>
-                <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
+            {/* One page of the notebook: red margin rule on the left,
+                question numbers sit in the margin. */}
+            <div className="relative mx-auto flex min-h-full max-w-[46rem] flex-col pb-8 pl-10 pr-1 pt-8 sm:pl-20 sm:pt-12">
+              <motion.span
+                aria-hidden="true"
+                initial={reduceMotion ? false : { scaleY: 0 }}
+                animate={{ scaleY: 1 }}
+                transition={{ duration: 0.9, ease: [0.65, 0, 0.35, 1] }}
+                className="margin-rule left-7 origin-top sm:left-[60px]"
+              />
+
+              {isLoading ? (
+                <p className="m-auto text-[14px] text-muted">Opening your conversation…</p>
+              ) : messages.length === 0 ? (
+                <EmptyState onPick={handlePick} />
+              ) : (
+                <>
                   {messages.map(msg => (
                     <MessageBubble
                       key={msg.id}
                       msg={msg}
+                      questionNumber={questionNumbers.get(msg.id)}
                       onPlayVoice={playVoice}
                       isPlayingVoice={playingId === msg.id}
                       isVoiceLoading={loadingId === msg.id}
                       voiceError={errorId === msg.id ? errorMessage : null}
                     />
                   ))}
-                </div>
 
-                {turns > 0 && (
-                  <div className="mx-auto mt-6 flex max-w-2xl justify-center">
-                    <motion.button
-                      whileHover={{ scale: 1.04, y: -1 }}
-                      whileTap={{ scale: 0.96 }}
-                      onClick={handleNewConversation}
-                      className="rounded-full border border-line bg-surface/90 px-3.5 py-1.5 text-xs font-semibold text-muted shadow-xs transition-colors hover:border-accent/40 hover:text-accent"
-                    >
-                      New conversation
-                    </motion.button>
-                  </div>
-                )}
-              </>
-            )}
+                  {turns > 0 && !isThinking && (
+                    <div className="mt-14 border-t border-dashed border-line pt-5">
+                      <button
+                        type="button"
+                        onClick={handleNewConversation}
+                        className="text-[14px] font-medium text-muted underline decoration-line-strong underline-offset-4 transition-colors hover:text-accent hover:decoration-accent"
+                      >
+                        Start a new conversation
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
           </div>
 
           {/* Floating Scroll to Bottom Button */}
@@ -229,8 +255,8 @@ export default function App() {
   return (
     <Suspense
       fallback={
-        <div className="grid min-h-[100dvh] place-items-center bg-bg font-mono text-xs text-muted">
-          Loading admin portal…
+        <div className="grid min-h-[100dvh] place-items-center bg-bg text-[14px] text-muted">
+          Loading admin…
         </div>
       }
     >
