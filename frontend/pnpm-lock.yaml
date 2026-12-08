@@ -8,10 +8,13 @@ importers:
 
   .:
     dependencies:
+      '@fontsource-variable/bricolage-grotesque':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource-variable/literata':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@fontsource/geist-mono':
-        specifier: ^5.3.0
-        version: 5.3.0
-      '@fontsource/geist-sans':
         specifier: ^5.3.0
         version: 5.3.0
       '@phosphor-icons/react':
@@ -288,11 +291,14 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  '@fontsource-variable/bricolage-grotesque@5.3.1':
+    resolution: {integrity: sha512-fa9c5GsthD47je1Lx62e/n5/fFnVwnpi5pzVgWGeCwhuNuJF6Bcw8Uoocj+QdJwxeER1QyiOF4rMlc4kuEGVhQ==}
+
+  '@fontsource-variable/literata@5.3.1':
+    resolution: {integrity: sha512-7RoXGs8zRVm1XR8YIkRrc07hTm+63elDGzMLqBpxI4k99USlITpRBhAYUK7gpl/rNY1ZrMGAdHbi9yg7omPthA==}
+
   '@fontsource/geist-mono@5.3.0':
     resolution: {integrity: sha512-UtJ1BBBCVpMYdIcW7nEB45UAoAw5M53ZXs2t0ciPW+IokuAAIc56M8+kW5tXbRJCTpDw4XTtU7proT6NdQAHTg==}
-
-  '@fontsource/geist-sans@5.3.0':
-    resolution: {integrity: sha512-AmG7cE1AvE4NHROPaOl1sN+a02cB5xy6pA/ZV76HXqWTCsJTV2SCBc9DTFHfJqnVOODm7HhXIYtUIb75NP5QXQ==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -852,7 +858,7 @@ packages:
     resolution: {integrity: sha512-z4B5c6jrnJ1ltOQemhWYPBSAo6y42Z8Gt2yEgfgNTMcLSU59B8bfj8Z8AnAlJrBGLnqkdAUZ7jdDEqQw3KuipQ==}
 
   mdast-util-from-markdown@2.1.0:
-    resolution: {integrity: sha512-KRLgmPaP2H1ul2bpoJkOS+9pAcDAAj9Nu1mqLnh8NLeJG5tlvj42TH80PIGBpROWlRXLk0lDrWNuZCFy/tsB4A==}
+    resolution: {integrity: sha512-KRLgmPaP2H1ul2bpoJkOS+9pAcDAAj9Nu1mqLnh8NLeJG5tlvj42TH80PIGBpROWlRXLk0lDrWNuZCFy/tsB4A==, tarball: https://registry.npmjs.org/mdast-util-from-markdown/-/mdast-util-from-markdown-2.1.0.tgz}
 
   mdast-util-gfm-autolink-literal@2.0.1:
     resolution: {integrity: sha512-5HVP2MKaP6L+G6YaxPNjuL0BPrq9orG3TsrZ9YXbA3vDw/ACI4MEsnoDpn6ZNm7GnZgtAcONJyPhOP8tNJQavQ==}
@@ -1485,9 +1491,11 @@ snapshots:
   '@esbuild/win32-x64@0.21.5':
     optional: true
 
-  '@fontsource/geist-mono@5.3.0': {}
+  '@fontsource-variable/bricolage-grotesque@5.3.1': {}
 
-  '@fontsource/geist-sans@5.3.0': {}
+  '@fontsource-variable/literata@5.3.1': {}
+
+  '@fontsource/geist-mono@5.3.0': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
