@@ -1,11 +1,11 @@
 import {
+  HandPalm,
   Keyboard,
   Microphone,
   MicrophoneSlash,
   PhoneDisconnect,
-  Waveform,
 } from '@phosphor-icons/react'
-import { motion } from 'motion/react'
+import type { ReactNode } from 'react'
 import type { CallState } from '../../hooks/useVoiceCall'
 
 interface VoiceControlsDockProps {
@@ -18,6 +18,40 @@ interface VoiceControlsDockProps {
   onEndCall: () => void
 }
 
+function Control({
+  label,
+  onClick,
+  pressed,
+  disabled,
+  className,
+  children,
+}: {
+  label: string
+  onClick: () => void
+  pressed?: boolean
+  disabled?: boolean
+  className: string
+  children: ReactNode
+}) {
+  return (
+    <div className="flex flex-col items-center gap-2">
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={disabled}
+        aria-pressed={pressed}
+        aria-label={label}
+        className={`grid h-14 w-14 place-items-center rounded-full transition-colors active:translate-y-px disabled:cursor-not-allowed disabled:opacity-30 ${className}`}
+      >
+        {children}
+      </button>
+      <span aria-hidden="true" className="text-[12px] text-muted">
+        {label}
+      </span>
+    </div>
+  )
+}
+
 export function VoiceControlsDock({
   callState,
   isMuted,
@@ -27,72 +61,43 @@ export function VoiceControlsDock({
   onInterrupt,
   onEndCall,
 }: VoiceControlsDockProps) {
+  const neutral = 'bg-raised text-ink hover:bg-line-strong'
   return (
-    <div className="flex items-center justify-around rounded-3xl border border-white/20 bg-white/10 p-3 shadow-lift backdrop-blur-2xl">
-      {/* Mute Toggle Button */}
-      <motion.button
-        type="button"
+    <div className="flex items-start justify-center gap-5 sm:gap-7">
+      <Control
+        label={isMuted ? 'Unmute' : 'Mute'}
         onClick={onToggleMute}
-        whileHover={{ scale: 1.08 }}
-        whileTap={{ scale: 0.92 }}
-        aria-label={isMuted ? 'Unmute microphone' : 'Mute microphone'}
-        title={isMuted ? 'Unmute (Space)' : 'Mute (Space)'}
-        className={`grid h-12 w-12 place-items-center rounded-2xl transition-colors ${
-          isMuted
-            ? 'bg-red-500 text-white shadow-lift'
-            : 'bg-white/10 text-white hover:bg-white/20'
-        }`}
+        pressed={isMuted}
+        className={isMuted ? 'bg-ink text-bg' : neutral}
       >
-        {isMuted ? (
-          <MicrophoneSlash size={22} weight="fill" />
-        ) : (
-          <Microphone size={22} weight="bold" />
-        )}
-      </motion.button>
+        {isMuted ? <MicrophoneSlash size={22} weight="fill" /> : <Microphone size={22} />}
+      </Control>
 
-      {/* In-Call Keyboard / Text Chat Toggle */}
-      <motion.button
-        type="button"
+      <Control
+        label="Type"
         onClick={onToggleChat}
-        whileHover={{ scale: 1.08 }}
-        whileTap={{ scale: 0.92 }}
-        aria-label="Toggle text input"
-        title={isChatOpen ? 'Close keyboard' : 'Type message instead'}
-        className={`grid h-12 w-12 place-items-center rounded-2xl transition-colors ${
-          isChatOpen
-            ? 'bg-accent text-accent-ink shadow-soft'
-            : 'bg-white/10 text-white hover:bg-white/20'
-        }`}
+        pressed={isChatOpen}
+        className={isChatOpen ? 'bg-ink text-bg' : neutral}
       >
-        <Keyboard size={22} weight={isChatOpen ? 'fill' : 'bold'} />
-      </motion.button>
+        <Keyboard size={22} />
+      </Control>
 
-      {/* Interrupt / Cut-in Button */}
-      <motion.button
-        type="button"
+      <Control
+        label="Interrupt"
         onClick={onInterrupt}
         disabled={callState !== 'speaking'}
-        whileHover={callState === 'speaking' ? { scale: 1.08 } : undefined}
-        whileTap={callState === 'speaking' ? { scale: 0.92 } : undefined}
-        aria-label="Interrupt Fahad"
-        title="Interrupt and speak"
-        className="grid h-12 w-12 place-items-center rounded-2xl bg-white/10 text-white transition-all hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-30"
+        className={neutral}
       >
-        <Waveform size={22} weight="bold" />
-      </motion.button>
+        <HandPalm size={22} />
+      </Control>
 
-      {/* End Call Button */}
-      <motion.button
-        type="button"
+      <Control
+        label="End call"
         onClick={onEndCall}
-        whileHover={{ scale: 1.08 }}
-        whileTap={{ scale: 0.92 }}
-        aria-label="End voice call"
-        title="End call (Esc)"
-        className="grid h-13 w-13 place-items-center rounded-full bg-red-500 text-white shadow-lift transition-transform hover:bg-red-600"
+        className="bg-[#D23B2F] text-white hover:bg-[#E0463A]"
       >
-        <PhoneDisconnect size={22} weight="fill" />
-      </motion.button>
+        <PhoneDisconnect size={24} weight="fill" />
+      </Control>
     </div>
   )
 }
