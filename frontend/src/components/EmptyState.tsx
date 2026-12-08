@@ -1,4 +1,3 @@
-import { ArrowRight, Sparkle } from '@phosphor-icons/react'
 import { motion, useReducedMotion } from 'motion/react'
 
 const starterQuestions = [
@@ -8,70 +7,61 @@ const starterQuestions = [
   'What are the most common AWS production mistakes to avoid?',
 ]
 
+const EASE = [0.16, 1, 0.3, 1] as const
+
 export function EmptyState({ onPick }: { onPick: (text: string) => void }) {
   const reduce = useReducedMotion()
 
   return (
-    <div className="relative mx-auto flex w-full max-w-2xl flex-col items-center justify-center py-12 sm:py-20">
-      {/* Framer Ambient Electric Aura */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -top-10 h-72 w-72 rounded-full bg-accent/12 blur-[100px]"
-      />
-
-      {/* Hero Badge & Heading */}
-      <motion.div
-        initial={reduce ? false : { opacity: 0, y: 12 }}
+    <div className="flex min-h-full flex-col justify-center pb-10 pt-6 sm:pt-12">
+      <motion.h1
+        initial={reduce ? false : { opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-        className="relative z-10 text-center"
+        transition={{ duration: 0.6, ease: EASE, delay: 0.15 }}
+        className="max-w-[14ch] text-balance font-display text-[2.6rem] font-semibold leading-[0.98] tracking-[-0.035em] text-ink sm:text-[3.75rem]"
       >
-        <div className="mx-auto mb-4 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-raised/80 px-3 py-1 text-[11px] font-medium text-muted backdrop-blur-md">
-          <Sparkle size={12} weight="fill" className="text-accent" />
-          <span>Fahad Gul Archive</span>
-        </div>
+        What do you want to ask Fahad?
+      </motion.h1>
 
-        <h1 className="text-balance font-display text-3xl font-bold tracking-tight text-ink sm:text-4xl">
-          What would you like to know?
-        </h1>
-        <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-muted">
-          Ask anything across career growth, tech stack decisions, cloud architecture, and startup lessons.
+      <motion.p
+        initial={reduce ? false : { opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.6, delay: 0.3 }}
+        className="mt-5 max-w-[46ch] font-serif text-[16.5px] leading-[1.65] text-muted"
+      >
+        Career moves, tech stacks, cloud and studies. Answers come from his
+        videos and notes, in his own words. Write in English, Urdu or
+        Hinglish.
+      </motion.p>
+
+      <div className="mt-10">
+        <p className="pb-1 text-[13px] font-medium text-faint">
+          Questions people often start with
         </p>
-      </motion.div>
-
-      {/* Suggestion Cards */}
-      <motion.div
-        initial={reduce ? false : { opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.45, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
-        className="relative z-10 mt-10 grid w-full grid-cols-1 gap-2.5 sm:grid-cols-2"
-      >
-        {starterQuestions.map((question, i) => (
-          <motion.button
-            key={question}
-            type="button"
-            onClick={() => onPick(question)}
-            initial={reduce ? false : { opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{
-              duration: 0.35,
-              delay: 0.1 + i * 0.04,
-              ease: [0.16, 1, 0.3, 1],
-            }}
-            whileHover={{ y: -2 }}
-            whileTap={{ scale: 0.98 }}
-            className="group flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-surface/60 p-4 text-left shadow-xs backdrop-blur-md transition-all hover:border-white/20 hover:bg-surface hover:shadow-soft"
-          >
-            <span className="text-[13px] font-medium leading-snug text-ink/90 group-hover:text-ink">
-              {question}
-            </span>
-            <ArrowRight
-              size={14}
-              className="shrink-0 text-muted transition-transform group-hover:translate-x-1 group-hover:text-accent"
-            />
-          </motion.button>
-        ))}
-      </motion.div>
+        <ul>
+          {starterQuestions.map((question, i) => (
+            <motion.li
+              key={question}
+              initial={reduce ? false : { opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.4, delay: 0.45 + i * 0.07 }}
+            >
+              <button
+                type="button"
+                onClick={() => onPick(question)}
+                className="group flex min-h-[44px] w-full items-end border-b border-line pb-2 pt-3 text-left font-serif text-[17px] leading-snug text-ink/85 transition-colors hover:border-accent hover:text-accent focus-visible:border-accent focus-visible:text-accent focus-visible:outline-none"
+              >
+                {question}
+              </button>
+            </motion.li>
+          ))}
+        </ul>
+        {/* The page keeps going: a few blank rules that fade out. */}
+        <div
+          aria-hidden="true"
+          className="ruled h-[132px] [mask-image:linear-gradient(to_bottom,black,transparent)]"
+        />
+      </div>
     </div>
   )
 }
