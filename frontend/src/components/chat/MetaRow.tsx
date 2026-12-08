@@ -1,14 +1,13 @@
 import type { ChatMessage } from '../../types'
 
 export function MetaRow({ info }: { info: NonNullable<ChatMessage['info']> }) {
-  const parts: string[] = []
-  if (typeof info.latency === 'number') parts.push(`${info.latency.toFixed(1)}s`)
-  if (info.model) parts.push(info.model)
-  if (parts.length === 0) return null
-
+  if (typeof info.latency !== 'number') return null
   return (
-    <span className="font-mono text-[10px] text-muted/60">
-      {parts.join(' · ')}
+    <span
+      className="ml-2 text-[12px] tabular-nums text-faint"
+      title={info.model ? `Answered by ${info.model}` : undefined}
+    >
+      Answered in {info.latency.toFixed(1)}s
     </span>
   )
 }
