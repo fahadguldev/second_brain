@@ -1,10 +1,5 @@
-import {
-  List,
-  MoonStars,
-  PhoneCall,
-  Sun,
-} from '@phosphor-icons/react'
-import { AnimatePresence, motion } from 'motion/react'
+import { List, MoonStars, PhoneCall, Sun } from '@phosphor-icons/react'
+import { BrandMark } from './BrandMark'
 
 export interface HeaderProps {
   isThinking: boolean
@@ -23,80 +18,63 @@ export function Header({
   onStartCall,
 }: HeaderProps) {
   return (
-    <header className="sticky top-0 z-20 flex h-[58px] shrink-0 items-center justify-between border-b border-line/60 bg-bg/80 px-4 backdrop-blur-xl sm:px-6">
-      {/* Left: Mobile Menu & Status */}
-      <div className="flex items-center gap-3">
+    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-line bg-bg/85 px-3 backdrop-blur-md sm:px-6">
+      <div className="flex min-w-0 items-center gap-2.5">
         {onMenu && (
           <button
+            type="button"
             onClick={onMenu}
-            aria-label="Open menu"
-            className="grid h-8 w-8 place-items-center rounded-lg border border-line/60 bg-surface text-muted transition-colors hover:text-ink lg:hidden"
+            aria-label="Open conversations"
+            className="grid h-9 w-9 place-items-center rounded-lg text-muted transition-colors hover:bg-raised hover:text-ink lg:hidden"
           >
-            <List size={16} weight="bold" />
+            <List size={19} />
+          </button>
+        )}
+        <div className="flex items-center gap-2 lg:hidden">
+          <BrandMark size={26} />
+          <span className="truncate font-display text-[15px] font-semibold tracking-tight">
+            Fahad&apos;s second brain
+          </span>
+        </div>
+
+        <p
+          role="status"
+          aria-live="polite"
+          className={`hidden items-center gap-2 text-[13px] text-muted transition-opacity lg:flex ${
+            isThinking ? 'opacity-100' : 'opacity-0'
+          }`}
+        >
+          <span className="relative flex h-2 w-2">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60" />
+            <span className="relative inline-flex h-2 w-2 rounded-full bg-accent" />
+          </span>
+          {isThinking ? 'Looking through Fahad’s notes…' : ''}
+        </p>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-1.5">
+        {onStartCall && (
+          <button
+            type="button"
+            onClick={onStartCall}
+            aria-label="Start a voice call with Fahad"
+            className="inline-flex h-9 items-center gap-2 rounded-full bg-accent pl-3 pr-4 text-[13.5px] font-semibold text-accent-ink transition-[filter,transform] hover:brightness-110 active:translate-y-px"
+          >
+            <PhoneCall size={16} weight="fill" />
+            <span>
+              Call<span className="hidden sm:inline"> Fahad</span>
+            </span>
           </button>
         )}
 
-        {/* Subtle Activity Beacon */}
-        <div className="flex items-center gap-2">
-          <span className="relative flex h-2 w-2">
-            <span
-              className={`absolute inline-flex h-full w-full rounded-full ${
-                isThinking ? 'animate-ping bg-accent opacity-75' : 'bg-transparent'
-              }`}
-            />
-            <span
-              className={`relative inline-flex h-2 w-2 rounded-full ${
-                isThinking ? 'bg-accent' : 'bg-ok'
-              }`}
-            />
-          </span>
-          <span className="font-mono text-[11px] text-muted">
-            {isThinking ? 'Searching archive…' : 'Active'}
-          </span>
-        </div>
-      </div>
-
-      {/* Right: Actions */}
-      <div className="flex items-center gap-2">
-        {/* 1-on-1 Voice Call Pill */}
-        {onStartCall && (
-          <motion.button
-            type="button"
-            onClick={onStartCall}
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.96 }}
-            aria-label="Start voice call with Fahad"
-            className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-raised/80 px-3 py-1.5 text-xs font-medium text-ink shadow-xs backdrop-blur-md transition-all hover:border-accent/50 hover:bg-raised"
-          >
-            <PhoneCall size={13} weight="fill" className="text-accent" />
-            <span>Call Fahad</span>
-          </motion.button>
-        )}
-
-        {/* Theme Toggle */}
         <button
+          type="button"
           onClick={onToggleTheme}
-          aria-label={
-            theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'
-          }
-          className="grid h-8 w-8 place-items-center rounded-lg border border-line/60 bg-surface text-muted transition-colors hover:border-line-strong hover:text-ink"
+          aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+          className="grid h-9 w-9 place-items-center rounded-full text-muted transition-colors hover:bg-raised hover:text-ink"
         >
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.span
-              key={theme}
-              initial={{ rotate: -30, opacity: 0, scale: 0.7 }}
-              animate={{ rotate: 0, opacity: 1, scale: 1 }}
-              exit={{ rotate: 30, opacity: 0, scale: 0.7 }}
-              transition={{ duration: 0.15 }}
-              className="grid place-items-center"
-            >
-              {theme === 'dark' ? (
-                <Sun size={15} weight="bold" className="text-amber-300" />
-              ) : (
-                <MoonStars size={15} weight="bold" className="text-zinc-700" />
-              )}
-            </motion.span>
-          </AnimatePresence>
+          {theme === 'dark' ? <Sun size={18} /> : <MoonStars size={18} />}
         </button>
       </div>
     </header>
