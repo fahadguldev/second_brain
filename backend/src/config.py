@@ -72,10 +72,31 @@ class Settings:
 
     # Model names from Google AI Studio
     # - Embedding model: models/gemini-embedding-2 produces 3072-dim vectors (matches knowledge_base)
-    # - Generation model: gemini-3.1-lite
+    # - Generation model: gemini-3.5-flash-lite (stable; Google's recommended
+    #   Flash-Lite for new projects, and less capacity-constrained than 3.1)
     EMBEDDING_MODEL: str = os.getenv("EMBEDDING_MODEL", "models/gemini-embedding-2")
     EMBEDDING_DIMENSION: int = int(os.getenv("EMBEDDING_DIMENSION", "3072"))
-    GENERATION_MODEL: str = os.getenv("GENERATION_MODEL", "gemini-3.1-flash-lite")
+    GENERATION_MODEL: str = os.getenv("GENERATION_MODEL", "gemini-3.5-flash-lite")
+    # Tried in order when the primary model is overloaded (503) or times out.
+    # A 503 "high demand" is a capacity problem of the *model*, so switching
+    # API keys does not help; switching model does. All of these are stable
+    # Gemini 3 models that accept thinking_level="minimal".
+    GENERATION_FALLBACK_MODELS: list[str] = [
+        m.strip()
+        for m in os.getenv(
+            "GENERATION_FALLBACK_MODELS", "gemini-3.1-flash-lite,gemini-3.6-flash"
+        ).split(",")
+        if m.strip()
+    ]
+    # Gemini 3 replaces thinking_budget with thinking_level:
+    # minimal | low | medium | high. "minimal" is the lowest-latency setting.
+    GEMINI_THINKING_LEVEL: str = os.getenv("GEMINI_THINKING_LEVEL", "minimal")
+    # Per-request HTTP timeout (ms). For streams this bounds the wait for each chunk.
+    GEMINI_TIMEOUT_MS: int = int(os.getenv("GEMINI_TIMEOUT_MS", "15000"))
+    # Same-model retries after a 503 before falling back to the next model.
+    GEMINI_OVERLOAD_RETRIES: int = int(os.getenv("GEMINI_OVERLOAD_RETRIES", "1"))
+    # Max different keys to try for one model on 429 / auth errors.
+    GEMINI_MAX_KEY_ATTEMPTS: int = int(os.getenv("GEMINI_MAX_KEY_ATTEMPTS", "4"))
     # Final (post-rerank) minimum score for a retrieved chunk to count as evidence.
     RAG_SCORE_THRESHOLD: float = float(os.getenv("RAG_SCORE_THRESHOLD", "0.55"))
     # Which Qdrant payload source types are searchable at query time, comma-separated.
