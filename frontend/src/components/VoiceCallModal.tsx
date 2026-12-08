@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, Sparkle, X } from '@phosphor-icons/react'
+import { ArrowUp, ClosedCaptioning, X } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
 import type { CallState } from '../hooks/useVoiceCall'
 import { VoiceVisualizer } from './voice/VoiceVisualizer'
 import { VoiceControlsDock } from './voice/VoiceControlsDock'
+import { BrandMark } from './BrandMark'
 
 export interface VoiceCallModalProps {
   isOpen: boolean
@@ -34,7 +35,6 @@ export function VoiceCallModal({
   currentTranscript,
   lastAIResponse,
   error,
-  provider = 'elevenlabs',
   onEndCall,
   onToggleMute,
   onInterrupt,
@@ -90,127 +90,112 @@ export function VoiceCallModal({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        className="fixed inset-0 z-50 flex flex-col justify-between bg-black/92 p-6 text-white backdrop-blur-2xl select-none sm:p-10"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Voice call with Fahad"
+        // Calls always use the night palette, whatever the page theme.
+        className="dark fixed inset-0 z-50 flex select-none flex-col bg-bg px-5 pb-6 pt-5 text-ink sm:px-10 sm:pb-10"
       >
-        {/* Top Header Bar */}
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="grid h-10 w-10 place-items-center rounded-2xl bg-white/10 shadow-soft">
-              <Sparkle size={20} weight="fill" className="text-accent" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-sm font-bold tracking-tight">Fahad Gul</h2>
-                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  {provider === 'elevenlabs' ? 'ElevenLabs HD' : 'Live Call'}
-                </span>
-              </div>
-              <p className="font-mono text-[11px] tracking-tight text-white/50">
-                Real-time 1-on-1 Voice Call
+            <BrandMark size={36} />
+            <div className="leading-tight">
+              <h2 className="font-display text-[16px] font-semibold tracking-tight">Fahad Gul</h2>
+              <p className="text-[13px] tabular-nums text-muted">
+                On a call, {formatDuration(duration)}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            <span className="font-mono text-xs font-semibold tracking-wider text-white/70">
-              {formatDuration(duration)}
-            </span>
-
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => setShowSubtitles(prev => !prev)}
-              className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                showSubtitles
-                  ? 'border-white/30 bg-white/15 text-white'
-                  : 'border-white/10 text-white/40 hover:text-white'
+              aria-pressed={showSubtitles}
+              aria-label={showSubtitles ? 'Hide captions' : 'Show captions'}
+              title={showSubtitles ? 'Hide captions' : 'Show captions'}
+              className={`grid h-10 w-10 place-items-center rounded-full transition-colors ${
+                showSubtitles ? 'bg-raised text-ink' : 'text-muted hover:bg-raised hover:text-ink'
               }`}
             >
-              Captions
+              <ClosedCaptioning size={20} weight={showSubtitles ? 'fill' : 'regular'} />
             </button>
-
             <button
               type="button"
               onClick={onEndCall}
-              aria-label="Close call"
-              className="grid h-8 w-8 place-items-center rounded-full bg-white/10 text-white/70 transition-colors hover:bg-white/20 hover:text-white"
+              aria-label="Close and end call"
+              className="grid h-10 w-10 place-items-center rounded-full text-muted transition-colors hover:bg-raised hover:text-ink"
             >
-              <X size={16} weight="bold" />
+              <X size={20} />
             </button>
           </div>
         </div>
 
-        {/* Center Visualizer & Captions */}
         <div className="flex flex-1 flex-col items-center justify-center">
           <VoiceVisualizer callState={callState} isMuted={isMuted} />
 
           {error && (
-            <p className="mt-3 text-center text-xs font-medium text-red-400">
+            <p className="mt-3 max-w-md text-center text-[14px] font-medium text-danger">
               {error}
             </p>
           )}
 
-          {/* Real-time Subtitles / Captions Card */}
           {showSubtitles && (
-            <div className="mt-8 min-h-[64px] max-w-xl px-4 text-center">
+            <div className="mt-8 min-h-[84px] w-full max-w-xl px-2 text-center" aria-live="polite">
               {callState === 'speaking' && lastAIResponse ? (
                 <motion.p
                   key="response"
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="line-clamp-3 text-sm font-medium leading-relaxed text-white/90"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  className="line-clamp-3 font-serif text-[19px] leading-[1.55] text-ink/90 sm:text-[21px]"
                 >
-                  <span className="mr-1.5 font-semibold text-emerald-400">
-                    Fahad:
-                  </span>
+                  <span className="mr-2 font-display text-[14px] font-semibold text-accent">Fahad</span>
                   {lastAIResponse}
                 </motion.p>
               ) : currentTranscript ? (
                 <motion.p
                   key="transcript"
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="line-clamp-2 text-sm font-medium leading-relaxed text-white/90"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  className="line-clamp-2 font-serif text-[19px] leading-[1.55] text-ink/75 sm:text-[21px]"
                 >
-                  <span className="mr-1.5 font-semibold text-accent">You:</span>
+                  <span className="mr-2 font-display text-[14px] font-semibold text-muted">You</span>
                   {currentTranscript}
                 </motion.p>
-              ) : (
-                <p className="font-mono text-xs text-white/40">
-                  {callState === 'listening'
-                    ? 'Speak clearly into your microphone or tap the keyboard to type…'
-                    : ''}
+              ) : callState === 'listening' && !isMuted ? (
+                <p className="text-[14px] text-muted">
+                  Go ahead and talk, or press Type to write your question.
                 </p>
-              )}
+              ) : null}
             </div>
           )}
         </div>
 
-        {/* Bottom Section: In-Call Chat Drawer & Controls */}
         <div className="mx-auto w-full max-w-md">
           <AnimatePresence>
             {isChatOpen && (
               <motion.form
-                initial={{ opacity: 0, y: 12, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 12, scale: 0.98 }}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 8 }}
                 transition={{ duration: 0.16 }}
                 onSubmit={handleSendMessage}
-                className="mb-3 flex items-center gap-2 rounded-2xl border border-white/20 bg-white/10 p-2 shadow-2xl backdrop-blur-xl"
+                className="mb-6 flex items-center gap-2 rounded-2xl border border-line-strong bg-surface p-1.5 focus-within:border-accent"
               >
                 <input
                   ref={inputRef}
                   type="text"
                   value={inputText}
                   onChange={e => setInputText(e.target.value)}
-                  placeholder="Type a question directly..."
-                  className="flex-1 bg-transparent px-3 py-2 text-sm text-white placeholder-white/40 outline-none"
+                  placeholder="Type your question"
+                  aria-label="Type your question"
+                  className="flex-1 bg-transparent px-3 py-2 text-[16px] text-ink placeholder:text-faint outline-none"
                 />
                 <button
                   type="submit"
                   disabled={!inputText.trim()}
-                  aria-label="Send message"
-                  className="grid h-9 w-9 place-items-center rounded-xl bg-accent text-accent-ink transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
+                  aria-label="Send question"
+                  className="grid h-10 w-10 place-items-center rounded-xl bg-accent text-accent-ink transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <ArrowUp size={18} weight="bold" />
                 </button>
@@ -227,6 +212,10 @@ export function VoiceCallModal({
             onInterrupt={onInterrupt}
             onEndCall={onEndCall}
           />
+
+          <p className="mt-5 hidden text-center text-[12px] text-faint sm:block">
+            Space mutes your mic. Esc ends the call.
+          </p>
         </div>
       </motion.div>
     </AnimatePresence>
