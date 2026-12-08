@@ -1,14 +1,51 @@
+import logging
+import random
 import time
 from collections import deque
 from dataclasses import dataclass, field
+from enum import Enum
 from threading import Lock
-from typing import Callable, Iterable, Iterator, TypeVar
+from typing import Any, Callable, Iterable, Iterator, Optional, Sequence, TypeVar
 
 from google import genai as genai_lib
 
 from src.config import settings
 
 T = TypeVar("T")
+logger = logging.getLogger(__name__)
+
+
+class ErrorKind(Enum):
+    AUTH = "auth error"
+    RATE_LIMIT = "rate limited"
+    OVERLOADED = "overloaded"
+    TIMEOUT = "timed out"
+    NOT_FOUND = "model not found"
+    OTHER = "error"
+
+
+def classify_error(exc: BaseException) -> ErrorKind:
+    code = getattr(exc, "code", None)
+    text = str(exc)
+    if code in (401, 403) or "UNAUTHENTICATED" in text or "PERMISSION_DENIED" in text:
+        return ErrorKind.AUTH
+    if code == 429 or "RESOURCE_EXHAUSTED" in text:
+        return ErrorKind.RATE_LIMIT
+    if code == 404 or "NOT_FOUND" in text:
+        return ErrorKind.NOT_FOUND
+    if isinstance(code, int) and 500 <= code < 600 or "UNAVAILABLE" in text:
+        return ErrorKind.OVERLOADED
+    if isinstance(exc, TimeoutError) or "timed out" in text.lower() or "Timeout" in type(exc).__name__:
+        return ErrorKind.TIMEOUT
+    return ErrorKind.OTHER
+
+
+def _short(exc: BaseException) -> str:
+    code = getattr(exc, "code", None)
+    status = getattr(exc, "status", None)
+    if code:
+        return f"{code} {status or ''}".strip()
+    return f"{type(exc).__name__}: {str(exc)[:120]}"
 
 
 @dataclass
@@ -67,50 +104,106 @@ class GeminiKeyManager:
 
         raise RuntimeError("All Gemini API keys are rate limited or cooling down.")
 
-    def run(self, operation: Callable[[genai_lib.Client], T]) -> T:
+    def _cool_down(self, state: KeyState, seconds: float) -> None:
+        with self._lock:
+            state.cooldown_until = time.time() + seconds
+
+    def _execute(
+        self,
+        operation: Callable[..., Any],
+        models: Optional[Sequence[str]],
+        stream: bool,
+    ) -> Iterator[Any]:
+        """Run ``operation`` with key rotation and model fallback.
+
+        Failure handling depends on *why* a call failed:
+
+        - 429 / auth errors are tied to one API key: cool that key down and
+          try another key.
+        - 503 / 5xx ("model is experiencing high demand") and timeouts are
+          capacity problems of the *model*. Every key hits the same overloaded
+          model, so rotating keys only burns the pool and adds latency. Retry
+          once with backoff, then fall back to the next model.
+        - 404 (model not found): go to the next model.
+        - Anything else (e.g. 400 bad request) is raised immediately.
+
+        Streams are only retried while nothing has been yielded yet.
+        """
         if not self._states:
             raise RuntimeError(
                 "Gemini is not configured. Set GEMINI_API_KEY or GEMINI_API_KEY_1..5."
             )
+        targets: Sequence[Optional[str]] = list(models) if models else [None]
         errors: list[str] = []
+        max_key_attempts = max(1, min(settings.GEMINI_MAX_KEY_ATTEMPTS, len(self._states)))
 
-        for _ in range(len(self._states)):
-            state, client = self._reserve_key()
-            try:
-                return operation(client)
-            except Exception as exc:
-                errors.append(str(exc))
-                with self._lock:
-                    is_fatal = any(term in str(exc) for term in ("401", "UNAUTHENTICATED", "403", "PERMISSION_DENIED"))
-                    state.cooldown_until = time.time() + (86400 if is_fatal else 60)
-                print(f"Gemini API key failed ({exc}); trying next key.")
+        for position, model in enumerate(targets):
+            key_failures = 0
+            overload_retries = 0
+            label = model or "default"
+            while True:
+                state, client = self._reserve_key()
+                emitted = False
+                try:
+                    result = operation(client, model) if model else operation(client)
+                    if stream:
+                        for chunk in result:
+                            emitted = True
+                            yield chunk
+                    else:
+                        yield result
+                    if position > 0:
+                        logger.info("Gemini answered with fallback model %s", model)
+                    return
+                except Exception as exc:
+                    if emitted:
+                        raise
+                    kind = classify_error(exc)
+                    errors.append(f"{label}: {_short(exc)}")
 
-        raise RuntimeError(f"All Gemini API keys failed. Last errors: {' | '.join(errors)}")
+                    if kind in (ErrorKind.AUTH, ErrorKind.RATE_LIMIT):
+                        self._cool_down(state, 86400 if kind is ErrorKind.AUTH else 60)
+                        key_failures += 1
+                        if key_failures < max_key_attempts:
+                            logger.warning("Gemini key %s on %s; trying another key.", kind.value, label)
+                            continue
+                        break
 
-    def stream(self, operation: Callable[[genai_lib.Client], Iterable[T]]) -> Iterator[T]:
-        """Retry a stream only when no output has reached the caller."""
-        if not self._states:
-            raise RuntimeError(
-                "Gemini is not configured. Set GEMINI_API_KEY or GEMINI_API_KEY_1..5."
-            )
-        errors: list[str] = []
-        for _ in range(len(self._states)):
-            state, client = self._reserve_key()
-            emitted = False
-            try:
-                for chunk in operation(client):
-                    emitted = True
-                    yield chunk
-                return
-            except Exception as exc:
-                errors.append(str(exc))
-                with self._lock:
-                    is_fatal = any(term in str(exc) for term in ("401", "UNAUTHENTICATED", "403", "PERMISSION_DENIED"))
-                    state.cooldown_until = time.time() + (86400 if is_fatal else 60)
-                if emitted:
+                    if kind is ErrorKind.OVERLOADED and overload_retries < settings.GEMINI_OVERLOAD_RETRIES:
+                        overload_retries += 1
+                        delay = 0.6 * (2 ** (overload_retries - 1)) + random.uniform(0, 0.4)
+                        logger.warning("Gemini %s is overloaded (503); retrying in %.1fs.", label, delay)
+                        time.sleep(delay)
+                        continue
+
+                    if kind in (ErrorKind.OVERLOADED, ErrorKind.TIMEOUT, ErrorKind.NOT_FOUND):
+                        if position + 1 < len(targets):
+                            logger.warning(
+                                "Gemini %s failed (%s); falling back to %s.",
+                                label, kind.value, targets[position + 1],
+                            )
+                        break
+
                     raise
-                print(f"Gemini API key failed ({exc}); trying next key.")
-        raise RuntimeError(f"All Gemini API keys failed. Last errors: {' | '.join(errors)}")
+
+        raise RuntimeError(f"All Gemini attempts failed: {' | '.join(errors)}")
+
+    def run(
+        self,
+        operation: Callable[..., T],
+        models: Optional[Sequence[str]] = None,
+    ) -> T:
+        """Call ``operation(client)``, or ``operation(client, model)`` when
+        ``models`` is given, with retries and model fallback."""
+        return next(self._execute(operation, models, stream=False))
+
+    def stream(
+        self,
+        operation: Callable[..., Iterable[T]],
+        models: Optional[Sequence[str]] = None,
+    ) -> Iterator[T]:
+        """Streaming variant of :meth:`run`. Retries only before the first chunk."""
+        yield from self._execute(operation, models, stream=True)
 
 
 gemini_key_manager = GeminiKeyManager()
